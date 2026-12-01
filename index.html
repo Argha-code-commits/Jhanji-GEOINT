@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jhanji GEOINT | River Basin Explorer</title>
+
+  <!-- Dashboard icon: water drop with a meandering river -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230d3b47'/%3E%3Cpath d='M32 8C24 20 15 29 15 39a17 17 0 0 0 34 0C49 29 40 20 32 8z' fill='%2353c4b5'/%3E%3Cpath d='M20 41c6-8 11 6 17 0s6-3 9-4' fill='none' stroke='%23fff' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="styles.css?v=2">
+</head>
+
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#">
+    <svg class="brandicon" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="15" fill="#0d3b47"/>
+      <path d="M32 8C24 20 15 29 15 39a17 17 0 0 0 34 0C49 29 40 20 32 8z" fill="#53c4b5"/>
+      <path d="M20 41c6-8 11 6 17 0s6-3 9-4" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+    </svg>
+    <span>JHANJI <b>GEOINT</b><small>RIVER BASIN INTELLIGENCE</small></span>
+  </a>
+
+  <nav>
+    <button type="button" class="tab active" data-tab="basin">01&nbsp; Basin &amp; Hydrology</button>
+    <button type="button" class="tab" data-tab="water">02&nbsp; NDTI &amp; Water Quality</button>
+  </nav>
+
+  <div class="topactions">
+    <button type="button" class="actionbtn locBtn">◎ My location</button>
+    <button type="button" id="themeBtn" class="actionbtn">☾ Dark mode</button>
+  </div>
+</header>
+
+<section class="hero">
+  <div>
+    <div class="eyebrow">UPPER ASSAM · INDIA</div>
+    <h1>Jhanji River <em>Geospatial Explorer</em></h1>
+    <p>Watershed terrain, drainage characteristics, modelled soil loss and satellite-derived water-quality indicators.</p>
+  </div>
+</section>
+
+<section class="metricgrid">
+  <article>
+    <small>WATERSHED AREA</small>
+    <strong id="basinArea">…</strong>
+    <span id="basinExtent">km² · from basin boundary (UTM 46N)</span>
+  </article>
+  <article>
+    <small>RIVER CENTRELINE LENGTH</small>
+    <strong id="riverLength">…</strong>
+    <span id="riverStretch">km · from river centreline (UTM 46N)</span>
+  </article>
+  <article>
+    <small>BASIN PERIMETER</small>
+    <strong id="basinPerimeter">…</strong>
+    <span>km · from basin boundary</span>
+  </article>
+  <article>
+    <small>DRAINAGE DENSITY (WHOLE BASIN)</small>
+    <strong id="basinDD">…</strong>
+    <span id="basinDDnote">km/km² · stream length ÷ basin area</span>
+  </article>
+</section>
+
+<main>
+
+  <!-- ================= MODULE 01 : BASIN ================= -->
+  <section id="basin" class="page active">
+
+    <div class="sectionhead">
+      <div><div class="eyebrow">MODULE 01</div><h2>Basin &amp; Hydrological Thematics</h2></div>
+      <span class="pill">LOCAL DATA MODE</span>
+    </div>
+
+    <div class="workspace">
+
+      <aside class="panel layerpanel">
+        <h3>THEMATIC RASTERS <small>(one at a time)</small></h3>
+        <div id="rasterList"></div>
+        <h3 class="gap">VECTOR LAYERS</h3>
+        <div id="vectorList"></div>
+        <label class="slider">Raster opacity
+          <input type="range" id="opacity" min="0.1" max="1" step="0.05" value="0.85">
+        </label>
+      </aside>
+
+      <div class="mapwrap">
+        <div id="mapBasin" class="map"></div>
+        <div class="maptools"><button type="button" id="basinHome" title="Zoom to basin">⌂</button></div>
+        <div id="activeBadge" class="badge">No raster selected</div>
+        <div id="basinReadout" class="readout">Select a raster, then click the map to read pixel values.</div>
+      </div>
+
+      <aside class="panel infopanel">
+        <h3>LAYER INFORMATION &amp; LEGEND</h3>
+        <div id="layerInfo" class="muted">Choose a layer to view its legend and statistics.</div>
+        <hr>
+        <h3>PROXIMITY BUFFER</h3>
+        <label>Buffer radius (km)
+          <input id="bufferKm" type="number" min="0.1" max="50" step="0.1" value="1">
+        </label>
+        <button type="button" class="primary" id="bufferStart">Draw buffer on map</button>
+        <button type="button" class="secondary" id="bufferClear">Clear buffer</button>
+        <div id="bufferInfo" class="note">Select “Draw buffer”, then click the map. The active raster is summarised inside the circle.</div>
+      </aside>
+    </div>
+
+    <div class="chartgrid three">
+      <article class="panel">
+        <h3 id="histTitle">Active raster distribution</h3>
+        <p class="muted" id="histNote">Select a raster to plot its pixel values.</p>
+        <div class="chartbox"><canvas id="histChart"></canvas></div>
+      </article>
+      <article class="panel">
+        <h3>Stream length by stream order</h3>
+        <p class="muted" id="streamNote">Reading stream network…</p>
+        <div class="chartbox"><canvas id="streamChart"></canvas></div>
+      </article>
+      <article class="panel">
+        <h3>Fishnet drainage-density classes</h3>
+        <p class="muted" id="gridNote">Reading fishnet grid…</p>
+        <div class="chartbox"><canvas id="gridChart"></canvas></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= MODULE 02 : NDTI + CPCB ================= -->
+  <section id="water" class="page">
+
+    <div class="sectionhead">
+      <div><div class="eyebrow">MODULE 02 · PART A</div><h2>Sentinel-2 Relative NDTI — Jhanji River</h2></div>
+      <span class="pill">SCENE · 26 SEP 2025</span>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="chip" id="zoomNdti">⤢ Zoom to NDTI</button>
+      <div class="segmented">
+        <button type="button" class="on" id="modeIdentify">Identify pixel</button>
+        <button type="button" id="modeBuffer">Buffer analysis</button>
+      </div>
+      <label>Radius (km) <input id="waterKm" type="number" min="0.05" max="50" step="0.05" value="0.5"></label>
+      <label><input type="checkbox" id="autoZoom" checked> Auto-zoom on click</label>
+      <label><input type="checkbox" id="showRiver"> River line</label>
+      <button type="button" class="chip" id="waterClear">Clear selection</button>
+    </div>
+
+    <div class="workspace waterworkspace">
+      <div class="mapwrap">
+        <div id="mapWater" class="map"></div>
+        <div class="maptools"><button type="button" id="waterHome" title="Zoom to NDTI">⌂</button></div>
+      </div>
+
+      <aside class="panel infopanel">
+        <h3>UNIQUE VALUES · NDTI CLASSES</h3>
+        <p class="muted">Tick to show or hide a class. ⤢ zooms to it.</p>
+        <div id="ndtiLegend"></div>
+        <div id="ndtiCheck" class="source"></div>
+        <div id="ndtiIdentify" class="identify">Loading NDTI raster…</div>
+        <div class="note">Relative NDTI classes rank pixels within this one scene. They are not NTU values or regulatory grades. “Very High” means high compared with the other water pixels.</div>
+      </aside>
+    </div>
+
+    <div class="chartgrid">
+      <article class="panel">
+        <h3>Mapped water area by NDTI class</h3>
+        <p class="muted">Pixel count × pixel area, read from the raster.</p>
+        <div class="chartbox"><canvas id="ndtiBar"></canvas></div>
+      </article>
+      <article class="panel">
+        <h3 id="bufChartTitle">NDTI classes inside buffer</h3>
+        <p class="muted" id="bufChartNote">Choose “Buffer analysis” and click on or near the river.</p>
+        <div class="chartbox"><canvas id="ndtiBufChart"></canvas></div>
+      </article>
+    </div>
+
+    <div class="panel tablepanel">
+      <h3>Largest connected High + Very High NDTI patches</h3>
+      <p class="muted">Touching pixels of the top two classes. Click a row’s button to zoom straight to it.</p>
+      <div class="tableoverflow"><table>
+        <thead><tr><th>Rank</th><th>Pixels</th><th>Area (ha)</th><th>Longest span (m)</th><th>Latitude</th><th>Longitude</th><th></th></tr></thead>
+        <tbody id="patchTable"></tbody>
+      </table></div>
+    </div>
+
+    <!-- CPCB -->
+    <div class="sectionhead compact">
+      <div><div class="eyebrow">MODULE 02 · PART B · GROUND OBSERVATIONS</div><h2>CPCB Water Quality — Jhanji at N.H. Crossing, Jorhat</h2></div>
+      <span class="pill" id="cpcbSource">CPCB 2020–2021</span>
+    </div>
+
+    <div class="warning">CPCB records are historical observations (2020–2021) from one station. They are not contemporaneous calibration or validation of the 2025 Sentinel-2 scene. Turbidity (2020) and the other 2021 parameters also cover different years.</div>
+
+    <div id="cpcbCards" class="metricgrid cpcbgrid"></div>
+
+    <div class="panel">
+      <h3>Our analysis</h3>
+      <div id="cpcbAnalysis" class="analysis"></div>
+    </div>
+
+    <div id="seriesGrid" class="chartgrid"></div>
+
+    <div class="chartgrid">
+      <article class="panel">
+        <h3>Share of readings meeting the reference limit</h3>
+        <p class="muted">Percent of observations. Limits are listed in the table below.</p>
+        <div class="chartbox"><canvas id="complianceChart"></canvas></div>
+      </article>
+      <article class="panel">
+        <h3>Number of observations</h3>
+        <p class="muted">Counts in the CPCB extract.</p>
+        <div class="chartbox"><canvas id="countChart"></canvas></div>
+      </article>
+    </div>
+
+    <div class="panel tablepanel">
+      <h3>CPCB parameter summary</h3>
+      <div class="tableoverflow"><table>
+        <thead><tr><th>Parameter</th><th>Year</th><th>n</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Unit</th><th>Reference limit</th><th>Within limit</th></tr></thead>
+        <tbody id="cpcbTable"></tbody>
+      </table></div>
+      <p class="source" id="limitSources"></p>
+    </div>
+
+    <div class="panel tablepanel">
+      <h3>All observations (date-wise)</h3>
+      <div class="tableoverflow tall"><table>
+        <thead id="obsHead"></thead>
+        <tbody id="obsBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<footer>JHANJI GEOINT · Local browser-based GIS viewer · Use field monitoring for regulatory water-quality conclusions.</footer>
+
+<!-- Location permission pop-up -->
+<div id="locationModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="locTitle">
+  <div class="modalbox">
+    <div class="modalicon">◎</div>
+    <h2 id="locTitle">Allow location access?</h2>
+    <p>The dashboard will show your position on both maps, check whether you are inside the Jhanji basin and measure your distance to the river. Your browser will ask you to confirm. The dashboard does not save or upload your coordinates; the online basemap provider will receive requests for the map tiles around the area you view.</p>
+    <div class="modalactions">
+      <button type="button" class="secondary" id="locationCancel">Not now</button>
+      <button type="button" class="primary" id="locationAllow">Allow location</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- Library versions are pinned so the dashboard does not change unexpectedly -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@6.2.0/dist/shp.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+
+<script src="config.js?v=2"></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>
